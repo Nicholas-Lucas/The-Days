@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>The Days – West Point Countdowns</title>
+<meta name="description" content="Live countdowns for West Point 'The Days' plebe knowledge." />
+<style>
+  :root { --maxw: 920px; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif; background:#0b0d10; color:#e9edf1; }
+  header { padding:28px 16px; border-bottom:1px solid #1b1f24; background: radial-gradient(1200px 400px at 50% -100px,#18202a 0%,#0b0d10 60%); }
+  h1 { margin:0; font-size: clamp(24px, 4vw, 40px); letter-spacing:.3px; }
+  .sub { opacity:.78; margin-top:6px; }
+  main { max-width:var(--maxw); margin:0 auto; padding:18px 16px 64px; }
+  .grid { display:grid; gap:14px; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); margin-top:16px; }
+  .card { background:#0f141a; border:1px solid #1b222b; border-radius:14px; padding:16px; box-shadow:0 1px 0 rgba(255,255,255,.02),0 8px 24px rgba(0,0,0,.35); }
+  .name { font-weight:700; margin:0 0 6px; font-size:18px; }
+  .date { font-size:13px; opacity:.85; margin-bottom:10px; }
+  .count { font-variant-numeric: tabular-nums; font-size:28px; margin:6px 0 8px; }
+  .small { font-size:12px; opacity:.8; }
+  .past { opacity:.63; }
+  .badge { display:inline-block; padding:2px 8px; border-radius:999px; border:1px solid #2a3441; font-size:12px; opacity:.85; }
+  .muted { opacity:.75; }
+  .row { display:flex; gap:8px; align-items:center; justify-content:space-between; }
+  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  a { color:#98c7ff; text-decoration:none; } a:hover { text-decoration:underline; }
+  footer { max-width:var(--maxw); margin:24px auto; padding:0 16px; opacity:.65; font-size:13px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>The Days</h1>
+  <div class="sub">Live countdowns for plebe knowledge (America/New_York). Class of <strong>2029</strong> · Firsties: <strong>2026</strong></div>
+</header>
+
+<main>
+  <div id="cards" class="grid" aria-live="polite"></div>
+</main>
+
+<footer>
+  <span class="badge">Edit</span> Open <span class="mono">index.html</span> and tweak the CONFIG block, then redeploy.
+</footer>
+
+<script>
+/* =========================
+   CONFIG — YOUR REAL DATES
+   =========================
+   All dates are NY-local (YYYY-MM-DD)
+*/
+const CONFIG = {
+  CLASS_YEAR: 2029,
+  FIRSTIE_YEAR: 2026,
+  DATES: {
+    ringWeekend:       "2025-08-22",
+    armyNavy:          "2025-12-13",
+    christmasLeave:    "2025-12-21",
+    night500:          "2026-01-09",
+    yearlingWeekend:   "2026-01-24",
+    night100:          "2026-02-07",
+    springLeave:       "2026-03-27",
+    graduation:        "2026-05-23"
+  },
+
+  /* 2025 HOME games (from your screenshot) */
+  HOME_GAMES: [
+    { date: "2025-08-29", opponent: "Tarleton State" },
+    { date: "2025-09-20", opponent: "North Texas" },
+    { date: "2025-10-11", opponent: "Charlotte" },
+    { date: "2025-11-08", opponent: "Temple" },
+    { date: "2025-11-22", opponent: "Tulsa" }
+  ],
+};
+
+/* =========================
+   UTILITIES (NY-local days)
+   ========================= */
+function nyTodayYMD() {
+  const fmt = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year:'numeric', month:'2-digit', day:'2-digit' });
+  return fmt.format(new Date()); // "YYYY-MM-DD"
+}
+function parseYMD(ymd) {
+  const [y,m,d] = ymd.split('-').map(Number);
+  return { y, m, d };
+}
+function utcMsFromNYDate(ymd) {
+  const { y, m, d } = parseYMD(ymd);
+  return Date.UTC(y, m-1, d, 0, 0, 0);
+}
+function daysUntil(targetYMD) {
+  const todayYMD = nyTodayYMD();
+  const msPerDay = 24*60*60*1000;
+  const diff = (utcMsFromNYDate(targetYMD) - utcMsFromNYDate(todayYMD)) / msPerDay;
+  return Math.floor(diff);
+}
+function formatNY(ymd) {
+  const { y, m, d } = parseYMD(ymd);
+  const dt = new Date(Date.UTC(y, m-1, d, 12, 0, 0)); // noon UTC avoids DST edge
+  return new Intl.DateTimeFormat('en-US', {
+    timeZone:'America/New_York', weekday:'short', year:'numeric', month:'short', day:'numeric'
+  }).format(dt);
+}
+
+/* =========================
+   HOME GAME HELPERS
+   ========================= */
+function nextHomeGame(games) {
+  const upcoming = games
+    .filter(g => daysUntil(g.date) >= 0)
+    .sort((a,b) => daysUntil(a.date) - daysUntil(b.date));
+  return upcoming[0] || null;
+}
+
+/* =========================
+   BUILD EVENT CARDS
+   ========================= */
+const LABELS = {
+  ringWeekend:      "Ring Weekend",
+  armyNavy:         "Army–Navy Game",
+  christmasLeave:   "Christmas Leave",
+  night500:         "500th Night",
+  yearlingWeekend:  "Yearling Winter Weekend",
+  night100:         "100th Night",
+  springLeave:      "Spring Leave",
+  graduation:       "Graduation",
+  nextHomeGame:     "Next Home Football Game",
+};
+
+function baseEvents() {
+  const D = CONFIG.DATES;
+  const events = [
+    { key:'ringWeekend',     name: LABELS.ringWeekend,     date: D.ringWeekend, type:'fixed' },
+    { key:'armyNavy',        name: LABELS.armyNavy,        date: D.armyNavy, type:'fixed' },
+    { key:'christmasLeave',  name: LABELS.christmasLeave,  date: D.christmasLeave, type:'fixed' },
+    { key:'night500',        name: LABELS.night500,        date: D.night500, type:'fixed' },
+    { key:'yearlingWeekend', name: LABELS.yearlingWeekend, date: D.yearlingWeekend, type:'fixed' },
+    { key:'night100',        name: LABELS.night100,        date: D.night100, type:'fixed' },
+    { key:'springLeave',     name: LABELS.springLeave,     date: D.springLeave, type:'fixed' },
+    { key:'graduation',      name: LABELS.graduation,      date: D.graduation, type:'fixed' },
+  ];
+  // Optional "Next Home Game" card
+  const nhg = nextHomeGame(CONFIG.HOME_GAMES);
+  if (nhg) {
+    events.push({ key:'nextHomeGame', name: LABELS.nextHomeGame, date: nhg.date, type:'home', opponent: nhg.opponent });
+  }
+  return events;
+}
+
+/* =========================
+   RENDER
+   ========================= */
+function render() {
+  const container = document.getElementById('cards');
+  container.innerHTML = '';
+
+  const events = baseEvents().sort((a,b) => daysUntil(a.date) - daysUntil(b.date));
+
+  for (const ev of events) {
+    const d = daysUntil(ev.date);
+    const past = d < 0;
+    const card = document.createElement('div');
+    card.className = 'card' + (past ? ' past' : '');
+
+    const name = document.createElement('h2');
+    name.className = 'name';
+    name.textContent = ev.name;
+
+    const date = document.createElement('div');
+    date.className = 'date';
+    date.textContent = formatNY(ev.date);
+
+    const count = document.createElement('div');
+    count.className = 'count';
+    count.textContent = (d === 0)
+      ? 'Today'
+      : (d > 0 ? `${d} day${d===1?'':'s'}` : `${Math.abs(d)} day${Math.abs(d)===1?'':'s'} ago`);
+
+    card.appendChild(name);
+    card.appendChild(date);
+    card.appendChild(count);
+
+    if (ev.type === 'home') {
+      const opp = document.createElement('div');
+      opp.className = 'small';
+      opp.textContent = `Opponent: ${ev.opponent}`;
+      card.appendChild(opp);
+    } else {
+      const tag = document.createElement('div');
+      tag.className = 'small muted';
+      tag.textContent = 'Set in config';
+      card.appendChild(tag);
+    }
+
+    container.appendChild(card);
+  }
+}
+render();
+// Refresh every 30 minutes so “days” flip after midnight NY
+setInterval(render, 30 * 60 * 1000);
+</script>
+</body>
+</html>
